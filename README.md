@@ -43,3 +43,33 @@ When Worker A was stopped mid-processing, its unacknowledged message was requeue
 ### In your own words, what does an event loop do while an async function is awaiting a network operation?
 
 While a coroutine is waiting on network I/O, the event loop can run other ready work. When the network result arrives, the loop resumes the paused coroutine. That gives concurrency during waiting without dedicating a thread to every request.
+
+# CICD2 Lab 8 — Fanout and topic routing
+
+![Fanout queues](docs/lab8-fanout-queues.png)
+
+`lab8.notify` and `lab8.analytics` are both bound to the fanout exchange `lab8.order_events`. Each has its own Ready message.
+
+![Topic bindings](docs/lab8-topic-bindings.png)
+
+`lab8.topic_events` is a topic exchange. `lab8.orders` is bound with `order.*`, `lab8.payments` with `payment.#`, and `lab8.audit` with both `order.#` and `payment.#`.
+
+### What is the difference between two consumers sharing one queue and two subscriber queues bound to a fanout exchange?
+
+Two consumers on one queue compete, so each message is delivered to only one of them. Two queues bound to a fanout exchange each get their own copy. Both `lab8.notify` and `lab8.analytics` received order 202.
+
+### When Analytics was stopped, what happened to its Ready count and to Notification processing?
+
+Analytics Ready rose to 1 for order 203 and stayed there until that listener was restarted. Notification still received and acknowledged the same event immediately.
+
+### What is the difference between `order.*` and `order.#`? Give an example that matches one but not the other.
+
+`order.*` matches exactly one word after `order`. `order.#` matches zero or more words. `order.created` matches both; `order.created.online` matches `order.#` but not `order.*`, so it reached `lab8.audit` and not `lab8.orders`.
+
+### Why did the `event_listener.py` program work for different queues without new Python code?
+
+It takes the queue name as a command-line argument and only prints the routing key and body. The broker bindings decide which events are placed in that queue.
+
+### What is a poison message, and why does dead lettering require a configured route?
+
+A poison message is one a consumer keeps failing to process, such as malformed JSON. RabbitMQ does not detect that on its own. A message is dead-lettered only when the queue has a dead-letter exchange configured and the consumer rejects it without requeue, or another configured reason such as TTL applies. The message on `lab8.expiring` moved to `lab8.dead` after 5 seconds because `x-dead-letter-exchange` was set to `lab8.dlx`.
